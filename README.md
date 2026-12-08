@@ -5,6 +5,25 @@ service layer, DynamoDB as the write of record, an Aurora MySQL projection for
 reporting, Redis for cache-aside and distributed rate limiting, and an S3-driven
 batch pipeline for daily aggregation.
 
+```mermaid
+flowchart LR
+    C["clients"] --> ALB["ALB"]
+    ALB --> API["api (FastAPI)"]
+    SVC["internal services"] -->|gRPC| API2["grpc servicer"]
+    API --> DDB[("DynamoDB<br/>write of record")]
+    API2 --> DDB
+    API --> R[("Redis<br/>cache + limiter")]
+    API --> P["RDS Proxy"] --> AUR[("Aurora<br/>read model")]
+    S3[("S3 raw/")] -->|event| L["ingest Lambda"] --> DDB
+    EB["EventBridge daily"] --> B["batch job"] --> AUR
+    B --> S3A[("S3 aggregates/")]
+```
+
+Deeper docs: [architecture](./docs/architecture.md) ·
+[data model](./docs/data-model.md) · [API contracts](./docs/api.md) ·
+[pipelines](./docs/pipelines.md) · [resilience](./docs/resilience.md) ·
+[operations](./docs/operations.md)
+
 ## Why this shape
 
 Most of the interesting decisions are about *where* work happens:
@@ -38,8 +57,9 @@ src/orderflow/
   container.py   composition root
 infra/
   sql/schema.sql Aurora DDL
-  terraform/     VPC, DynamoDB, Aurora, ElastiCache, Lambda, ECS, S3, alarms
+  terraform/     VPC, DynamoDB, Aurora, ElastiCache, Lambda, ECS, S3
 proto/orderflow/v1/orders.proto
+docs/            architecture, data model, API, pipelines, resilience, ops
 ```
 
 ## Running locally
