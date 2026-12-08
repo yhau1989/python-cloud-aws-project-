@@ -1,0 +1,84 @@
+syntax = "proto3";
+
+package orderflow.v1;
+
+option go_package = "github.com/samuel/orderflow/gen/orderflow/v1;orderflowv1";
+option java_multiple_files = true;
+option java_package = "io.orderflow.v1";
+
+// Internal, service-to-service API. The public surface is REST; this exists for
+// bulk reads between the order service and the fulfilment/reporting services
+// where per-call HTTP overhead and JSON parsing were measurable.
+service OrderService {
+  rpc GetOrder(GetOrderRequest) returns (Order);
+  rpc BatchGetOrders(BatchGetOrdersRequest) returns (BatchGetOrdersResponse);
+  rpc WatchOrders(WatchOrdersRequest) returns (stream OrderEvent);
+  rpc GetDailyStats(GetDailyStatsRequest) returns (DailyStats);
+}
+
+enum OrderStatus {
+  ORDER_STATUS_UNSPECIFIED = 0;
+  ORDER_STATUS_DRAFT = 1;
+  ORDER_STATUS_PLACED = 2;
+  ORDER_STATUS_RESERVED = 3;
+  ORDER_STATUS_SHIPPED = 4;
+  ORDER_STATUS_CANCELLED = 5;
+}
+
+message OrderLine {
+  string sku = 1;
+  int32 quantity = 2;
+  // String, not double: money never travels as a float.
+  string unit_price = 3;
+  string currency = 4;
+}
+
+message Order {
+  string order_id = 1;
+  string customer_id = 2;
+  OrderStatus status = 3;
+  string currency = 4;
+  string total_amount = 5;
+  repeated OrderLine lines = 6;
+  int64 version = 7;
+  string created_at = 8;
+  string updated_at = 9;
+}
+
+message GetOrderRequest {
+  string order_id = 1;
+}
+
+message BatchGetOrdersRequest {
+  repeated string order_ids = 1;
+  // Server-enforced ceiling; requests above it are rejected, not truncated.
+  int32 page_size = 2;
+}
+
+message BatchGetOrdersResponse {
+  repeated Order orders = 1;
+  repeated string missing_ids = 2;
+}
+
+message WatchOrdersRequest {
+  string customer_id = 1;
+  OrderStatus since_status = 2;
+}
+
+message OrderEvent {
+  string event_id = 1;
+  string order_id = 2;
+  string event_type = 3;
+  string occurred_at = 4;
+  bytes payload_json = 5;
+}
+
+message GetDailyStatsRequest {
+  string day = 1;
+}
+
+message DailyStats {
+  string day = 1;
+  map<string, int64> orders_by_status = 2;
+  map<string, string> revenue_by_currency = 3;
+}
